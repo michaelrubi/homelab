@@ -57,7 +57,7 @@ spec:
       - name: jackett
         # ghcr.io, not lscr.io: same image, but Renovate can't look up tags
         # through lscr.io's auth redirect (Dependency Dashboard, issue 187).
-        image: ghcr.io/linuxserver/jackett:v0.25.72-ls53
+        image: ghcr.io/linuxserver/jackett:v0.25.89-ls56
         ports:
         - containerPort: 9117
         resources:
