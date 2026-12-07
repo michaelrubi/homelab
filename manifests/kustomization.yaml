@@ -62,11 +62,16 @@ resources:
 - infrastructure/reliability-alerts.yaml
 - infrastructure/reloader.yaml
 - infrastructure/renovate.yaml
+- infrastructure/tailscale-operator.yaml
 - infrastructure/vaultwarden.yaml
 - media/jackett.yaml
 - media/torrenter.yaml
+- productivity/adboss.yaml
 - productivity/forgejo.yaml
 - secrets/secrets.sops.yaml
+- secrets/adboss.sops.yaml
+- secrets/registry-pull.sops.yaml
+- secrets/tailscale-operator.sops.yaml
 - secrets/alertmanager-webhooks.sops.yaml
 - secrets/grafana-admin.sops.yaml
 - productivity/obsidian-sync.yaml

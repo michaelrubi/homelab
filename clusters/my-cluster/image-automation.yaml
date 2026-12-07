@@ -47,6 +47,35 @@ spec:
     numerical:
       order: asc
 ---
+# AdBoss (2026-12-06): its Forgejo CI pushes main-<sha7>-<commit time> to
+# this Forgejo's registry on every green main (adboss docs/deploy.md).
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: adboss
+  namespace: flux-system
+spec:
+  image: git.rubiconetic.com/rubiconetic/adboss
+  interval: 5m
+  # The rubiconetic org is private (manifests/secrets/registry-pull.sops.yaml).
+  secretRef:
+    name: forgejo-registry
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: adboss
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: adboss
+  filterTags:
+    pattern: '^main-[a-f0-9]+-(?P<ts>[0-9]+)$'
+    extract: '$ts'
+  policy:
+    numerical:
+      order: asc
+---
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
