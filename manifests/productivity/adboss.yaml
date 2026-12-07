@@ -36,9 +36,8 @@ metadata:
   annotations:
     reloader.stakater.com/auto: "true"
 spec:
-  # 0 until the cutover: the data is restored onto the volume first, with
-  # nothing running, then this goes to 1 (adboss docs/deploy.md).
-  replicas: 0
+  # One copy only: SQLite on a ReadWriteOnce volume (and Recreate below).
+  replicas: 1
   strategy:
     type: Recreate
   selector:
