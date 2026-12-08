@@ -57,3 +57,21 @@ spec:
           cpu: "10m"
         limits:
           memory: "256Mi"
+---
+# Kernel-mode Tailscale proxy for services that handle large uploads: the default
+# userspace netstack throttles uploads to ~17 KB/s (tailscale issues #20893/#20026).
+# Note: the ProxyClass CRD warns that overriding TS_USERSPACE may break in future
+# operator versions, so recheck this after operator upgrades.
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyClass
+metadata:
+  name: kernel-mode
+spec:
+  statefulSet:
+    pod:
+      tailscaleContainer:
+        env:
+          - name: TS_USERSPACE
+            value: "false"
+        securityContext:
+          privileged: true

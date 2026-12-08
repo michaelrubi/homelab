@@ -131,6 +131,8 @@ kind: Ingress
 metadata:
   name: adboss
   namespace: default
+  annotations:
+    tailscale.com/proxy-class: kernel-mode
 spec:
   ingressClassName: tailscale
   defaultBackend:
