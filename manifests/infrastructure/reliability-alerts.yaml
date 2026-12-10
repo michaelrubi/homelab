@@ -80,6 +80,21 @@ spec:
 
     - name: workload.rules
       rules:
+        - alert: AdBossDown
+          # Agents reach AdBoss's MCP while Michael's machine is off, so an
+          # outage goes unnoticed until one of them fails. The upstream
+          # KubeDeploymentReplicasMismatch only fires after 15m.
+          expr: kube_deployment_status_replicas_available{namespace="default", deployment="adboss"} < 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "AdBoss has had no ready pod for 5m"
+            description: >-
+              /health is failing or the pod won't start; a migration failing
+              in the init container looks like this too.
+              kubectl logs deploy/adboss -c backup-and-migrate, then
+              kubectl logs deploy/adboss.
         - alert: PodPendingTooLong
           # Catches the wedged-on-a-volume case directly. The Postgres dump
           # pod sat Pending for 5d12h retrying an NFS mount that was never
