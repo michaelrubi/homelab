@@ -57,7 +57,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: backup-and-migrate
-          image: git.rubiconetic.com/rubiconetic/adboss:main-83fff9e-1796610747 # {"$imagepolicy": "flux-system:adboss"}
+          image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
           command: ["sh", "-c", "tsx scripts/backup.ts && tsx scripts/migrate.ts"]
           envFrom:
             - secretRef:
@@ -73,7 +73,7 @@ spec:
               mountPath: /data
       containers:
         - name: adboss
-          image: git.rubiconetic.com/rubiconetic/adboss:main-83fff9e-1796610747 # {"$imagepolicy": "flux-system:adboss"}
+          image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
           ports:
             - containerPort: 3000
           envFrom:
@@ -175,7 +175,7 @@ spec:
                   topologyKey: kubernetes.io/hostname
           containers:
             - name: backup
-              image: git.rubiconetic.com/rubiconetic/adboss:main-83fff9e-1796610747 # {"$imagepolicy": "flux-system:adboss"}
+              image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
               command: ["tsx", "scripts/backup.ts", "--check"]
               envFrom:
                 - secretRef:
