@@ -1,0 +1,59 @@
+# Tailscale Kubernetes operator (2026-12-06)
+#
+# Gives a Service or Ingress its own name on the tailnet, with a Let's Encrypt
+# certificate from Tailscale: an Ingress with ingressClassName: tailscale and
+# tls.hosts [adboss] becomes https://adboss.robin-mine.ts.net. Nothing is
+# exposed outside the tailnet. First user: AdBoss (productivity/adboss.yaml).
+#
+# Needs, set up once in the Tailscale admin console:
+#   - tagOwners in the tailnet policy:
+#       "tag:k8s-operator": ["autogroup:admin"],
+#       "tag:k8s": ["tag:k8s-operator"]
+#   - an OAuth client with the Devices Core and Auth Keys scopes (write),
+#     tagged tag:k8s-operator. Its id and secret are the operator-oauth
+#     Secret in secrets/tailscale-operator.sops.yaml.
+#
+# The operator joins the tailnet as tag:k8s-operator; each proxy it makes
+# joins as tag:k8s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailscale
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: tailscale
+  namespace: tailscale
+spec:
+  interval: 2h
+  url: https://pkgs.tailscale.com/helmcharts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tailscale-operator
+  namespace: tailscale
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: tailscale-operator
+      version: "1.106.x"
+      sourceRef:
+        kind: HelmRepository
+        name: tailscale
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    # The OAuth credentials come from the operator-oauth Secret, not values.
+    operatorConfig:
+      hostname: k8s-operator
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "10m"
+        limits:
+          memory: "256Mi"

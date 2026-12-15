@@ -214,3 +214,25 @@ spec:
               app: livesync-check
       ports:
         - port: 5984
+---
+# AdBoss is reached only through the Tailscale operator's ingress proxy,
+# which runs in the tailscale namespace (productivity/adboss.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-adboss-tailnet
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: adboss
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+      ports:
+        - protocol: TCP
+          port: 3000

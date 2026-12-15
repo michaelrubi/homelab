@@ -1,0 +1,195 @@
+# AdBoss (2026-12-06): the agency ads and organic-posts workspace, from
+# git.rubiconetic.com/rubiconetic/adboss (its docs/deploy.md is the other
+# half of this file). Tailnet only, at https://adboss.robin-mine.ts.net, so
+# agents can reach its MCP (/api/v1/mcp) while Michael's machine is off.
+#
+# One Node process with SQLite, its jobs, syncs and media on the one volume,
+# so: one replica, Recreate, never two pods writing the database.
+#
+# Deploys: AdBoss's CI pushes main-<sha7>-<commit time> on every green main,
+# and the image automation in clusters/my-cluster/image-automation.yaml bumps
+# the tag below. Each start, the init container takes a backup and runs the
+# migrations; a failed migration keeps the old pod's data untouched in
+# /data/backups and the new pod in Init.
+#
+# Backups: the adboss-backup CronJob below (alerted on by BackupCronJobStale
+# like every *backup* CronJob), Longhorn's nightly volume backup, and the
+# offsite job after that. The app's own daily backup is off.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: adboss-data
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adboss
+  namespace: default
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  # One copy only: SQLite on a ReadWriteOnce volume (and Recreate below).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: adboss
+  template:
+    metadata:
+      labels:
+        app: adboss
+    spec:
+      # The rubiconetic org is private (secrets/registry-pull.sops.yaml).
+      imagePullSecrets:
+        - name: forgejo-registry
+      securityContext:
+        # The image runs as node (1000).
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: backup-and-migrate
+          image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
+          command: ["sh", "-c", "tsx scripts/backup.ts && tsx scripts/migrate.ts"]
+          envFrom:
+            - secretRef:
+                name: adboss-env
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: adboss
+          image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: adboss-env
+          env:
+            # The adboss-backup CronJob takes the daily backup instead.
+            - name: BACKUP_DIR
+              value: "off"
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            # Video spec checks run ffprobe in the pod; uploads stream to disk.
+            limits:
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: adboss-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adboss
+  namespace: default
+spec:
+  selector:
+    app: adboss
+  ports:
+    - port: 80
+      targetPort: 3000
+      protocol: TCP
+---
+# https://adboss.robin-mine.ts.net, through the Tailscale operator
+# (infrastructure/tailscale-operator.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: adboss
+  namespace: default
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: adboss
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - adboss
+---
+# A checked backup a day (VACUUM INTO plus the media), keeping BACKUP_KEEP.
+# Runs at 02:30, before Longhorn's 03:00 volume backup picks it up. The volume
+# is ReadWriteOnce, so the pod has to land on the node AdBoss is on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: adboss-backup
+  namespace: default
+spec:
+  schedule: "30 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          imagePullSecrets:
+            - name: forgejo-registry
+          securityContext:
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: adboss
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: backup
+              image: git.rubiconetic.com/rubiconetic/adboss:main-c93b329-1796838820 # {"$imagepolicy": "flux-system:adboss"}
+              command: ["tsx", "scripts/backup.ts", "--check"]
+              envFrom:
+                - secretRef:
+                    name: adboss-env
+              resources:
+                requests:
+                  memory: "128Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "512Mi"
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: adboss-data
