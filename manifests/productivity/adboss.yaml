@@ -131,6 +131,9 @@ kind: Ingress
 metadata:
   name: adboss
   namespace: default
+  labels:
+    # Tailnet MTU that fits the pod network (infrastructure/tailscale-operator.yaml).
+    tailscale.com/proxy-class: pod-mtu
 spec:
   ingressClassName: tailscale
   defaultBackend:
@@ -204,6 +207,8 @@ kind: Service
 metadata:
   name: adboss-voice
   namespace: default
+  labels:
+    tailscale.com/proxy-class: pod-mtu
   annotations:
     tailscale.com/tailnet-fqdn: mac.robin-mine.ts.net
 spec:
