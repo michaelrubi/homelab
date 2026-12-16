@@ -57,3 +57,22 @@ spec:
           cpu: "10m"
         limits:
           memory: "256Mi"
+---
+# Proxies on this cluster need a smaller tailnet MTU. Flannel's VXLAN runs over
+# the nodes' tailscale0 (MTU 1280), so every pod's eth0 is 1230. A proxy's
+# WireGuard packets are its tailnet MTU + 80 bytes (IPv6 outer header), so at
+# the default 1280 they are 1360 bytes and leave the pod as IP fragments, which
+# made anything larger than a packet crawl (a 50 KB file took ~3 s). 1150 + 80
+# = 1230 fits without fragmenting. Opt a proxy in with the label
+# tailscale.com/proxy-class: pod-mtu on its Ingress or Service.
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyClass
+metadata:
+  name: pod-mtu
+spec:
+  statefulSet:
+    pod:
+      tailscaleContainer:
+        env:
+          - name: TS_DEBUG_MTU
+            value: "1150"
