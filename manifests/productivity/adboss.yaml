@@ -193,3 +193,24 @@ spec:
             - name: data
               persistentVolumeClaim:
                 claimName: adboss-data
+---
+# The cloned voice for AdBoss's video studio (adboss docs/video-studio.md):
+# an egress proxy from the Tailscale operator to the Mac's token proxy in
+# front of mlx_audio. AdBoss reaches it as VOICE_URL=http://adboss-voice:8001,
+# with VOICE_TOKEN, both in adboss-env. The tailnet policy must let the
+# operator's proxy reach mac:8001.
+apiVersion: v1
+kind: Service
+metadata:
+  name: adboss-voice
+  namespace: default
+  annotations:
+    tailscale.com/tailnet-fqdn: mac.robin-mine.ts.net
+spec:
+  type: ExternalName
+  # The operator replaces this with its egress proxy.
+  externalName: placeholder
+  ports:
+    - name: voice
+      port: 8001
+      protocol: TCP
