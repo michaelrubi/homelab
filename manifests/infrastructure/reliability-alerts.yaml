@@ -157,20 +157,30 @@ spec:
           # An alert that cannot clear once it fires is a permanent
           # notification, and a permanent notification is ignored.
           #
-          # Paging *rate* is the honest signal. Swapping out at half a
-          # megabyte a second, sustained for 15 minutes, means the node
-          # is actively reclaiming to stay alive; that precedes probe
-          # timeouts and it resolves on its own when the pressure lifts.
-          expr: rate(node_vmstat_pswpout[15m]) * 4096 > 512 * 1024
-          for: 15m
+          # 2026-12-20: replaced the swap-out rate rule
+          # (rate(node_vmstat_pswpout[15m]) * 4096 > 512KiB/s). It fired 16
+          # times in a week on thinkcentre01 with ~30% memory available:
+          # backup jobs (offsite-backup-check, nightly Longhorn/pg dumps)
+          # flood the page cache and the kernel swaps out cold pages to make
+          # room. That is paging, not thrashing -- PSI stayed under 5%
+          # sustained through every one of those alerts.
+          #
+          # PSI memory "some" is the share of wall time at least one task was
+          # stalled waiting on memory (reclaim, swap-in, refaults). It is the
+          # direct measure of thrashing whatever the cause, and clears on its
+          # own when pressure lifts. 15% sustained for 10m is ~3x the worst
+          # backup-induced level seen; real thrashing runs well above that.
+          expr: rate(node_pressure_memory_waiting_seconds_total[5m]) * 100 > 15
+          for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.instance }} is swapping out ({{ $value | humanize1024 }}B/s sustained)"
+            summary: "{{ $labels.instance }} is stalling on memory ({{ $value | humanize }}% of time, sustained)"
             description: >-
-              The node is actively paging to disk, which means memory
-              requests no longer reflect reality here. Compare requests
-              against actual usage before it starts thrashing:
+              Tasks on this node are spending a sustained share of time
+              waiting on memory reclaim or swap-in, which precedes probe
+              timeouts and restart storms. Memory requests no longer
+              reflect reality here. Compare requests against actual usage:
               kubectl top pods -A --sort-by=memory
 
     - name: kernel.rules
