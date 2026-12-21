@@ -45,7 +45,7 @@ spec:
                           - thinkcentre02
           containers:
             - name: renovate
-              image: renovate/renovate:45.36.1
+              image: renovate/renovate:45.45.3
               imagePullPolicy: IfNotPresent
               env:
                 # Tell Renovate we are using Forgejo
