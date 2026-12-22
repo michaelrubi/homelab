@@ -41,6 +41,7 @@ resources:
 - automation/n8n-pg.yaml
 - automation/n8n-service.yaml
 - automation/n8n.yaml
+- infrastructure/alert-corpus.yaml
 - infrastructure/alert-router.yaml
 - infrastructure/alert-router-alerts.yaml
 - infrastructure/cloudflared.yaml

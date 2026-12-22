@@ -1,0 +1,183 @@
+# Keeps alert-router's decision log, as training data for a small local
+# classifier that could replace the Jev API call.
+#
+# The router logs one JSON line per decision to stdout, and those lines die
+# with the pod: everything before 2026-12-13 was already gone when this was added on
+# 2026-12-22. The volume hangs off this CronJob and not off the router on
+# purpose. The router must start when Longhorn is broken, because that is
+# when its alerts matter.
+#
+# Every run prints the whole corpus, so reading it needs no pod with the
+# volume mounted. tools/label.py in the alert-router repo does this:
+#   kubectl logs -n monitoring job/<latest alert-corpus job>
+# At about 7 decisions a day and under 1KB each, that is ~2.5MB a year.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: alert-corpus
+subjects:
+  - kind: ServiceAccount
+    name: alert-corpus
+    namespace: monitoring
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+spec:
+  # Every 6h, not hourly: each run attaches and detaches a Longhorn volume.
+  # A router pod replaced between runs loses at most 6h, about 2 decisions.
+  schedule: "47 */6 * * *"
+  timeZone: "America/Phoenix"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  # 0 so a failed run never latches KubeJobFailed; AlertCorpusStale is the signal.
+  failedJobsHistoryLimit: 0
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    metadata:
+      labels:
+        app: alert-corpus
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: alert-corpus
+        spec:
+          restartPolicy: Never
+          serviceAccountName: alert-corpus
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            fsGroupChangePolicy: OnRootMismatch
+          containers:
+            - name: collect
+              image: python:3.13-alpine
+              command: ["python3", "-c"]
+              args:
+                - |
+                  import json, os, ssl, sys, urllib.error, urllib.request
+                  SA = "/var/run/secrets/kubernetes.io/serviceaccount"
+                  API = os.environ.get("KUBE_API", "https://kubernetes.default.svc")
+                  OUT = os.environ.get("CORPUS", "/data/decisions.jsonl")
+                  ctx, headers = None, {}
+                  if os.path.exists(f"{SA}/token"):
+                      ctx = ssl.create_default_context(cafile=f"{SA}/ca.crt")
+                      headers = {"Authorization": "Bearer " + open(f"{SA}/token").read()}
+
+                  def get(path):
+                      req = urllib.request.Request(f"{API}/api/v1/namespaces/monitoring/{path}", headers=headers)
+                      with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
+                          return r.read().decode()
+
+                  pods = json.loads(get("pods?labelSelector=app%3Dalert-router"))["items"]
+                  if not pods:
+                      sys.exit("no alert-router pod found")
+                  seen = set(open(OUT).read().splitlines()) if os.path.exists(OUT) else set()
+                  new = []
+                  for pod in pods:
+                      name = pod["metadata"]["name"]
+                      for previous in ("true", "false"):
+                          try:
+                              text = get(f"pods/{name}/log?container=router&previous={previous}")
+                          except urllib.error.HTTPError as e:
+                              if previous == "true" and e.code == 400:
+                                  continue  # the container has never restarted
+                              raise
+                          for line in text.splitlines():
+                              if line.startswith('{"ts"') and line not in seen:
+                                  seen.add(line)
+                                  new.append(line)
+                  with open(OUT, "a") as f:
+                      f.writelines(x + "\n" for x in new)
+                  print(open(OUT).read(), end="")
+                  print(f"added {len(new)} lines", file=sys.stderr)
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: alert-corpus
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: alert-corpus
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: alert-corpus.rules
+      rules:
+        - alert: AlertCorpusStale
+          # Collection that stops quietly is only noticed months later, when
+          # there is nothing to train on. absent() covers a job that never
+          # succeeded, where the first expression has no series to fire on.
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="alert-corpus"}) > 26 * 3600
+            or absent(kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="alert-corpus"})
+          for: 12h
+          labels:
+            # Not info: the stack's InfoInhibitor mutes info alerts that fire alone.
+            severity: warning
+          annotations:
+            summary: "alert-corpus has stopped collecting alert decisions"
+            description: >-
+              No successful run in over a day. Nothing is broken for alerting,
+              but decisions are lost whenever the router pod is replaced:
+              kubectl -n monitoring get jobs,pods -l app=alert-corpus
