@@ -83,6 +83,9 @@ spec:
             # The adboss-backup CronJob takes the daily backup instead.
             - name: BACKUP_DIR
               value: "off"
+            # Weeks start Monday 00:00 here; on UTC they began Sunday 5 pm.
+            - name: TZ
+              value: America/Phoenix
           resources:
             requests:
               memory: "256Mi"
