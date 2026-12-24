@@ -85,7 +85,7 @@ spec:
         - name: router
           # Tag plus index digest: the tag says which release, the digest makes
           # it immutable. Verify with cosign v3 (command in the repo README).
-          image: ghcr.io/michaelrubi/alert-router:0.1.0@sha256:efd5e62bef04039d18b0e337d26da35a2f3e1eaf7d09b9e53d01cbf9b5161239
+          image: ghcr.io/michaelrubi/alert-router:0.2.0@sha256:a084e1fd46801073cb270cbf412ef7e568318d0dedffe26814d2d5849486acb5
           env:
             - name: JEV_API_KEY
               valueFrom:
