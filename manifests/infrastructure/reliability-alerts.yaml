@@ -265,7 +265,7 @@ spec:
       rules:
         - alert: LiveSyncDeviceStale
           # livesync-staleness (obsidian-sync.yaml) runs hourly and succeeds
-          # only when every listed device has connected within 48h. Three
+          # only when every listed device has connected within 7d. Three
           # missed successes is a stale device, not a blip. The device side
           # had been dead for six weeks when this was added, found by
           # opening Obsidian on the phone rather than by any alert.
@@ -277,7 +277,7 @@ spec:
             summary: "An Obsidian LiveSync device has stopped syncing"
             description: >-
               livesync-staleness last passed {{ $value | humanizeDuration }}
-              ago, so at least one device has not connected to CouchDB in 48h.
+              ago, so at least one device has not connected to CouchDB in 7d.
               If that device was just switched off, turn it on and open
               Obsidian; the alert clears within the hour. Only if it is on
               and still not syncing, use "Reset Synchronisation on This

@@ -253,8 +253,10 @@ spec:
             # laptop, phone, Mac Mini, as of the 2026-11-03 rebuild
             - name: LIVESYNC_NODES
               value: "qcfuzbcb0d kk7cs1w31v 4l5mjtn07i"
+            # 7 days. Obsidian is not open daily on every device, and at 48h that
+            # alone kept the alert firing (2026-12-24).
             - name: MAX_AGE_HOURS
-              value: "48"
+              value: "168"
             - name: COUCHDB_USER
               valueFrom:
                 secretKeyRef:
